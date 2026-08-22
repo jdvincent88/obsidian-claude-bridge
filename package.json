@@ -1,6 +1,6 @@
 {
   "name": "obsidian-claude-bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Use an Obsidian vault as durable memory and context for Claude.",
   "main": "main.js",
   "type": "module",
