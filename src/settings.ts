@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
+import { isEncryptionAvailable } from "./secrets";
 import type ClaudeBridgePlugin from "./main";
 
 export type MemoryKind =
@@ -164,7 +165,13 @@ export class ClaudeBridgeSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Anthropic API key")
       .setDesc(
-        "Stored in this vault's plugin data. Leave empty if you only use the memory layer and context packer.",
+        isEncryptionAvailable()
+          ? "Encrypted with your operating system's credential store before it is " +
+              "written to this vault's plugin data, and readable only by this OS user " +
+              "account. Leave empty if you only use the memory layer and context packer."
+          : "Warning: your operating system's credential store is unavailable, so this " +
+              "key is stored as plain text in this vault's plugin data. Leave empty if " +
+              "you only use the memory layer and context packer.",
       )
       .addText((t) => {
         t.inputEl.type = "password";

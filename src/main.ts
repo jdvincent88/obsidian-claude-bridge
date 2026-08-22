@@ -13,6 +13,12 @@ import {
   randomToken,
   type ClaudeBridgeSettings,
 } from "./settings";
+import {
+  fromPersisted,
+  toPersisted,
+  SECRET_LABELS,
+  type SecretField,
+} from "./secrets";
 import { MemoryStore, noticeError } from "./memory";
 import { Retriever } from "./retrieval";
 import { ChatView, CHAT_VIEW } from "./chatView";
@@ -25,6 +31,9 @@ export default class ClaudeBridgePlugin extends Plugin {
   memory!: MemoryStore;
   retriever!: Retriever;
   mcp!: McpServer;
+
+  /** Ciphertext that would not decrypt this session; preserved across saves. */
+  private unreadableSecrets: Partial<Record<SecretField, string>> = {};
 
   async onload() {
     await this.loadSettings();
@@ -251,10 +260,34 @@ export default class ClaudeBridgePlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const raw = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+
+    // Decrypts the credential fields in place; see src/secrets.ts.
+    const { failed, preserved, needsMigration } = fromPersisted(raw);
+    this.unreadableSecrets = preserved;
+
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, raw);
+
+    for (const field of failed) {
+      new Notice(
+        `Claude Bridge: the stored ${SECRET_LABELS[field]} could not be decrypted on ` +
+          `this machine — it was encrypted under a different OS user account. ` +
+          `Re-enter it in settings.`,
+        10000,
+      );
+    }
+
+    // A secret was sitting in plaintext (older install, or a save made while
+    // safeStorage was down). Rewrite it encrypted now.
+    if (needsMigration) await this.saveSettings();
   }
 
   async saveSettings() {
-    await this.saveData(this.settings);
+    await this.saveData(
+      toPersisted(
+        this.settings as unknown as Record<string, unknown>,
+        this.unreadableSecrets,
+      ),
+    );
   }
 }
